@@ -563,20 +563,22 @@ function layout(l){
   const qw = Math.min(5.2, 12.4 / (n(r.qty) * 0.62));
   const pw = Math.min(5.2, 31.5 / (n(r.product) * 0.62)), ph = Math.min(7, Math.max(4.2, pw * 2.8));
   el.push(T(1.5, rowsY[0] + 1, 7, qw, r.qty, 13.3, 'R'),
-          T(17.3, rowsY[0] + 1 + (7 - ph) / 2, ph, pw, r.product),
+          Object.assign(T(17.3, rowsY[0] + 1 + (7 - ph) / 2, ph, pw, r.product), { mw: 32 }),
           T(50.6, rowsY[0] + 1.5, 6, 4.5, r.len || '-', 11.2, 'R'),
-          T(64, rowsY[0] + 2, 4, 3.2, bud, 21, 'R'));
+          Object.assign(T(64, rowsY[0] + 2, 4, 3.2, bud, 21, 'R'), { mw: 21 }));
   // שורות 2-3: ריקות (0 ו-")
   [1, 2].forEach(i => el.push(T(2, ty(i), fh, fw, '0', 13, 'R'), T(43.5, ty(i), fh, fw, '"'),
                               T(51, ty(i), fh, fw, '-', 7, 'R'), T(64, ty(i), fh, fw, '-', 21, 'R')));
   // שורה 4: מגדל
   const gw = Math.min(3.4, 32 / (n(r.grower) * 0.62));
-  el.push(T(2, ty(3) + 0.2, 3.8, fw, '0', 13, 'R'), T(17.3, ty(3), 3.8, gw, r.grower),
+  el.push(T(2, ty(3) + 0.2, 3.8, fw, '0', 13, 'R'), Object.assign(T(17.3, ty(3), 3.8, gw, r.grower), { mw: 32 }),
           T(51, ty(3) + 0.4, fh, fw, '-', 7, 'R'), T(64, ty(3) + 0.4, fh, fw, '-', 21, 'R'));
   // ריבוע קטן מתחת לטבלה (אופציונלי: מספר קרטון)
   el.push(L(5, 50.5, 12.6, 0, 0.3), L(17.6, rowsY[4], 0, 50.5 - rowsY[4], 0.3));
   if ($('numOn').checked) el.push(T(5, 47, 3.4, 2.9, l.num, 12.4, 'C'));
   el.push(T(5.5, 54.5, 3.8, 3.2, 'PRODUCE OF ISRAEL'), T(53, 54.3, 3.8, 3.2, 'CUT FLOWERS'));
+  // כל המדבקה 2 מ"מ למטה: בהדפסה הכותרת נחתכה בקצה העליון
+  el.forEach(e => e.y += 2);
   return el;
 }
 
@@ -594,8 +596,10 @@ function toZPL(list){
         const th = Math.max(1, D(e.th));
         z += '^FO' + D(e.x) + ',' + D(e.y) + '^GB' + Math.max(th, D(e.w)) + ',' + Math.max(th, D(e.h)) + ',' + th + '^FS\n';
       } else if (e.s !== '') {
-        // מודגש: מדפיסים את הטקסט פעמיים, בהזזה קטנה הצידה (עבה יותר מהגופן הרגיל)
-        const bd = Math.max(1, Math.round(D(e.h) / 20));
+        // עברית (או כל תו שאינו אנגלית): הגופן של המדפסת לא מכיר עברית, ולכן מציירים את הטקסט כתמונה
+        if (/[^\x20-\x7E]/.test(e.s)) { z += textGFA(e, D); return; }
+        // מודגש: מדפיסים את הטקסט פעמיים, בהזזה קטנה הצידה (עבה יותר מהגופן הרגיל; בטקסט קטן — הזזה קטנה יותר)
+        const bd = D(e.h) >= 40 ? 2 : 1;
         [0, bd].forEach(dx => {
           z += '^FO' + (D(e.x) + dx) + ',' + D(e.y) + '^A0N,' + D(e.h) + ',' + D(e.w) +
                (e.box ? '^FB' + D(e.box) + ',1,0,' + e.al + ',0' : '') + '^FD' + zs(e.s) + '^FS\n';
@@ -604,6 +608,31 @@ function toZPL(list){
     });
     return z + '^XZ\n';
   }).join('');
+}
+
+// טקסט כתמונה ל-ZPL (^GFA): מצוירים בדפדפן בגופן מודגש, מימין לשמאל, ומוקטנים לרוחב אם צריך
+function textGFA(e, D){
+  const h = D(e.h), maxW = D(e.mw || (e.box || e.w * 0.62 * e.s.length * 1.2));
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = 'bold ' + Math.round(h * 1.05) + 'px Arial, "Arial Hebrew", sans-serif';
+  g.font = font;
+  const nat = Math.ceil(g.measureText(e.s).width) + 2, w = Math.max(8, Math.min(nat, maxW));
+  c.width = Math.ceil(w / 8) * 8; c.height = h + 4;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#000'; g.font = font; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; g.textAlign = 'right';
+  g.save(); g.translate(w, 0); g.scale(w / nat, 1); g.fillText(e.s, -1, Math.round(h * 0.86)); g.restore();
+  const px = g.getImageData(0, 0, c.width, c.height).data, bpr = c.width / 8;
+  let hex = '';
+  for (let y = 0; y < c.height; y++) for (let bx = 0; bx < bpr; bx++){
+    let b = 0;
+    for (let k = 0; k < 8; k++){ const i = (y * c.width + bx * 8 + k) * 4; if (px[i] < 128) b |= 128 >> k; }
+    hex += (b < 16 ? '0' : '') + b.toString(16).toUpperCase();
+  }
+  let x = D(e.x);
+  if (e.box && e.al === 'R') x += D(e.box) - w;
+  if (e.box && e.al === 'C') x += Math.round((D(e.box) - w) / 2);
+  const tot = bpr * c.height;
+  return '^FO' + Math.max(0, x) + ',' + Math.max(0, D(e.y) - 2) + '^GFA,' + tot + ',' + tot + ',' + bpr + ',' + hex + '^FS\n';
 }
 
 /* ===================== EPL (מדפסות ישנות כמו LP 2844) ===================== */
@@ -638,7 +667,7 @@ function toEPL(list){
         let x = D(e.x);
         if (e.box && e.al === 'R') x += D(e.box) - tw;
         if (e.box && e.al === 'C') x += Math.round((D(e.box) - tw) / 2);
-        const q = s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'), bd = Math.max(1, Math.round(D(e.h) / 20));
+        const q = s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'), bd = D(e.h) >= 40 ? 2 : 1;
         [0, bd].forEach(dx => { z += 'A' + (Math.max(0, x) + dx) + ',' + D(e.y) + ',0,' + f.f + ',' + f.hm + ',' + f.vm + ',N,"' + q + '"\n'; });
       }
     });
