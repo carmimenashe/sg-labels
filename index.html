@@ -545,8 +545,8 @@ function layout(l){
   const bud = (r.bud || '').trim() || '-';
   const el = [
     T(1.5, 1.8, 5.6, 4.6, 'SG International Flowers Trade'),
-    T(1.5, 10.2, 2.9, 2.35, addr),
-    L(1.5, 13.4, 56, 0, 0.25),                             // קו תחתון לכתובת
+    Object.assign(T(1.5, 9.8, 3.4, 2.5, addr), { nb: true }),   // כתובת: גדולה יותר ולא מודגשת (קריאה יותר)
+    L(1.5, 13.6, 61, 0, 0.25),                             // קו תחתון לכתובת
     T(64, 7.6, 5.2, 4.3, sheet, 22, 'R'),
     L(2, 18.2, 48, 0, 0.3),                                // קו מעל הכותרות
     T(2, 19.6, 3.6, 3.0, 'QTY'),
@@ -600,7 +600,7 @@ function toZPL(list){
         if (/[^\x20-\x7E]/.test(e.s)) { z += textGFA(e, D); return; }
         // מודגש: מדפיסים את הטקסט פעמיים, בהזזה קטנה הצידה (עבה יותר מהגופן הרגיל; בטקסט קטן — הזזה קטנה יותר)
         const bd = D(e.h) >= 40 ? 2 : 1;
-        [0, bd].forEach(dx => {
+        (e.nb ? [0] : [0, bd]).forEach(dx => {
           z += '^FO' + (D(e.x) + dx) + ',' + D(e.y) + '^A0N,' + D(e.h) + ',' + D(e.w) +
                (e.box ? '^FB' + D(e.box) + ',1,0,' + e.al + ',0' : '') + '^FD' + zs(e.s) + '^FS\n';
         });
@@ -668,7 +668,7 @@ function toEPL(list){
         if (e.box && e.al === 'R') x += D(e.box) - tw;
         if (e.box && e.al === 'C') x += Math.round((D(e.box) - tw) / 2);
         const q = s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'), bd = D(e.h) >= 40 ? 2 : 1;
-        [0, bd].forEach(dx => { z += 'A' + (Math.max(0, x) + dx) + ',' + D(e.y) + ',0,' + f.f + ',' + f.hm + ',' + f.vm + ',N,"' + q + '"\n'; });
+        (e.nb ? [0] : [0, bd]).forEach(dx => { z += 'A' + (Math.max(0, x) + dx) + ',' + D(e.y) + ',0,' + f.f + ',' + f.hm + ',' + f.vm + ',N,"' + q + '"\n'; });
       }
     });
     return z + 'P1\n';
@@ -690,7 +690,7 @@ function toSVG(l){
       let x = e.x, anchor = 'start';
       if (e.box && e.al === 'R') { x = e.x + e.box; anchor = 'end'; }
       if (e.box && e.al === 'C') { x = e.x + e.box / 2; anchor = 'middle'; }
-      s += '<text transform="translate(' + x + ',' + (e.y + fs * 0.8) + ') scale(' + sx.toFixed(3) + ',1)" font-family="Arial Narrow, Arial, sans-serif" font-weight="700" stroke="#000" stroke-width="' + (fs / 22).toFixed(3) + '" font-size="' + fs + '" text-anchor="' + anchor + '">' + esc(e.s) + '</text>';
+      s += '<text transform="translate(' + x + ',' + (e.y + fs * 0.8) + ') scale(' + sx.toFixed(3) + ',1)" font-family="Arial Narrow, Arial, sans-serif" font-weight="' + (e.nb ? 400 : 700) + '" stroke="#000" stroke-width="' + (e.nb ? 0 : fs / 22).toFixed(3) + '" font-size="' + fs + '" text-anchor="' + anchor + '">' + esc(e.s) + '</text>';
     }
   });
   return s + '</svg>';
